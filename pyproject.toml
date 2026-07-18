@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "picoviz"
+version = "0.1.0"
+description = "Lightweight, self-contained molecular web visualizations from PDB/XTC/HDF5 trajectories"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Sukrit Singh" }]
+keywords = ["molecular-visualization", "webgl", "mdtraj", "trajectory", "protein"]
+dependencies = ["numpy>=1.18", "mdtraj>=1.9"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+picoviz = "picoviz.cli:main"
+
+[tool.setuptools]
+packages = ["picoviz"]
+# ship the viewer runtime as package data so installed copies can build pages
+[tool.setuptools.package-data]
+picoviz = ["viewer/*.js", "viewer/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

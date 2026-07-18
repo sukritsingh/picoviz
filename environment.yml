@@ -1,0 +1,20 @@
+# Reproducible environment for PicoViz.
+#   conda env create -f environment.yml
+#   conda activate picoviz
+#   picoviz build examples/data/menin.pdb -o menin.html --preset protein-ligand
+#
+# mdtraj + scipy provide loading and ligand-bond inference; nodejs is only needed to run the
+# JavaScript viewer-contract tests (`make test-js`), not to build or view pages.
+name: picoviz
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.9
+  - numpy>=1.18
+  - scipy>=1.5
+  - mdtraj>=1.9
+  - pytest>=7
+  - nodejs>=18
+  - pip
+  - pip:
+      - -e .
