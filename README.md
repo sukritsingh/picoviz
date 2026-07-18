@@ -79,9 +79,11 @@ picoviz build production.xtc --top system.pdb -o run.html --preset trajectory
 open my_protein.html          # macOS  (or just double-click it)
 ```
 
-Drag to rotate, scroll to zoom, right-drag (or shift-drag) to pan; trajectories autoplay with a
-scrub slider. To host: commit the `.html` to a GitHub Pages repo (or any static host) and share
-the URL or a QR code pointing at it.
+Drag to rotate, scroll to zoom, right-drag (or shift-drag) to pan; **on a phone or tablet, drag
+with one finger to rotate and pinch (or two-finger drag) to zoom and pan.** Trajectories autoplay
+with a scrub slider. To host: commit the `.html` to a GitHub Pages repo (or any static host) and
+share the URL or a QR code pointing at it — it stays touch-interactive even when embedded in an
+`<iframe>` or inline `<div>` on another page.
 
 ## Input and output files
 
@@ -100,8 +102,9 @@ So a bare structure is `picoviz build model.pdb`; a simulation is
 - `--split`: a small `.html` + a separate `.pvz` data file (the page `fetch`es the data). Useful
   when hosting many pages that share tooling, or to keep the HTML tiny.
 
-Viewing: drag to rotate, scroll to zoom, right-drag (or shift-drag) to pan. Trajectories play
-automatically with a scrub slider.
+Viewing: drag to rotate, scroll to zoom, right-drag (or shift-drag) to pan. On touch devices,
+one-finger drag rotates and a two-finger pinch zooms/pans. Trajectories play automatically with a
+scrub slider.
 
 ## Usage
 
