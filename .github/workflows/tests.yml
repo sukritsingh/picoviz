@@ -1,0 +1,48 @@
+name: tests
+
+# Run the full test suite (Python contract + Node viewer tests) on every push to
+# main and on every pull request that targets main, so nothing merges with a red suite.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A newer push to the same branch/PR cancels the older, still-running job.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest + node --test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # ensure the conda env is active for every `run:` step (login shell)
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reproduce the documented dev environment from environment.yml. This brings in
+      # mdtraj + scipy (needed by the loader/representations tests) and nodejs (needed by
+      # the viewer-contract tests) in one solve, matching `conda env create -f environment.yml`.
+      - name: Set up conda environment
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          environment-file: environment.yml
+          activate-environment: picoviz
+          miniforge-version: latest
+          use-mamba: true
+
+      - name: Show tool versions
+        run: |
+          python --version
+          node --version
+          conda list | grep -E "mdtraj|numpy|scipy|pytest|nodejs" || true
+
+      - name: Python tests
+        run: make test-py
+
+      - name: Node viewer tests
+        run: make test-js
