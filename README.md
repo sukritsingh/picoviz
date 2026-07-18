@@ -1,5 +1,7 @@
 # PicoViz
 
+[![tests](https://github.com/sukritsingh/picoviz/actions/workflows/tests.yml/badge.svg)](https://github.com/sukritsingh/picoviz/actions/workflows/tests.yml)
+
 **Lightweight, self-contained molecular web visualizations from PDB / XTC / DCD / HDF5
 trajectories.** One command turns a structure or a trajectory into an interactive HTML page
 you can host on GitHub Pages (or anywhere) and share by URL or QR code — no runtime CDN, no
