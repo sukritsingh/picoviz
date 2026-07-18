@@ -104,6 +104,71 @@ test("hydrogen scaling shrinks non-joint H, exempts stick joints and heavy atoms
   assert.equal(spheres[2].radius, 1.0, "stick joint exempt");
 });
 
+test("pointer geometry: distance and midpoint of two touch points", () => {
+  const a = { x: 0, y: 0 }, b = { x: 3, y: 4 };
+  assert.equal(PicoViz._test.ptDist(a, b), 5, "3-4-5 distance");
+  const m = PicoViz._test.ptMid(a, b);
+  assert.deepEqual([m.x, m.y], [1.5, 2], "midpoint");
+});
+
+test("pinch-to-zoom: fingers apart zoom in, together zoom out", () => {
+  const f = PicoViz._test.pinchZoomFactor;
+  // fingers move apart (100 -> 200 px): factor < 1 shrinks camera distance = zoom in
+  assert.ok(f(100, 200) < 1, "pinch out should zoom in (factor < 1)");
+  // fingers move together (200 -> 100 px): factor > 1 grows camera distance = zoom out
+  assert.ok(f(200, 100) > 1, "pinch in should zoom out (factor > 1)");
+  // no change is a no-op
+  assert.ok(Math.abs(f(150, 150) - 1) < 1e-9, "no spread = no zoom");
+  // guards divide-by-zero when the two pointers coincide
+  assert.ok(Number.isFinite(f(100, 0)), "coincident pointers stay finite");
+});
+
+// Drive the real _bindControls event wiring against a fake canvas (no DOM/WebGL needed).
+// This is the integration guard that the pointer handlers rotate and zoom the camera — the
+// behavior phones were missing before touch support existed.
+test("pointer controls: one-pointer drag rotates, two-pointer pinch zooms", () => {
+  const listeners = {};
+  const canvas = {
+    addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+    setPointerCapture() {}, releasePointerCapture() {},
+  };
+  const viewer = {
+    canvas,
+    rot: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+    distance: 100,
+    target: [0, 0, 0],
+  };
+  PicoViz.Viewer.prototype._bindControls.call(viewer);
+  const fire = (type, props) => {
+    for (const fn of (listeners[type] || []))
+      fn(Object.assign({ preventDefault() {}, button: 0, pointerType: "touch" }, props));
+  };
+
+  // one finger dragging horizontally must change the orientation matrix (rotate)
+  const rot0 = viewer.rot.slice();
+  fire("pointerdown", { pointerId: 1, clientX: 100, clientY: 100 });
+  fire("pointermove", { pointerId: 1, clientX: 140, clientY: 100 });
+  assert.ok(viewer.rot.some((v, i) => Math.abs(v - rot0[i]) > 1e-6), "one-finger drag rotated");
+  fire("pointerup", { pointerId: 1 });
+
+  // two fingers spreading apart must reduce the camera distance (pinch to zoom in)
+  const d0 = viewer.distance;
+  fire("pointerdown", { pointerId: 1, clientX: 100, clientY: 100 });
+  fire("pointerdown", { pointerId: 2, clientX: 120, clientY: 100 }); // start 20 px apart
+  fire("pointermove", { pointerId: 2, clientX: 200, clientY: 100 }); // now 100 px apart
+  assert.ok(viewer.distance < d0, "pinch apart zoomed in (distance decreased)");
+  fire("pointerup", { pointerId: 1 });
+  fire("pointerup", { pointerId: 2 });
+
+  // right-mouse drag pans (moves the camera target) instead of rotating
+  const rotBeforePan = viewer.rot.slice(), target0 = viewer.target.slice();
+  fire("pointerdown", { pointerId: 3, clientX: 100, clientY: 100, button: 2, pointerType: "mouse" });
+  fire("pointermove", { pointerId: 3, clientX: 130, clientY: 120, button: 2, pointerType: "mouse" });
+  assert.ok(viewer.target.some((v, i) => Math.abs(v - target0[i]) > 1e-9), "right-drag panned target");
+  assert.deepEqual(viewer.rot, rotBeforePan, "right-drag did not rotate");
+  fire("pointerup", { pointerId: 3 });
+});
+
 test("RMF framing is temporally stable (this is the anti-flicker property)", () => {
   // The frames of a curve and of a tiny perturbation of it must stay close everywhere;
   // the old per-residue sign-flip framing could invert a whole downstream section here.

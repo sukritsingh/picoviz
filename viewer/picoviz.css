@@ -1,6 +1,11 @@
 .picoviz { position: relative; width: 100%; height: 100%; overflow: hidden;
   font-family: -apple-system, Helvetica, Arial, sans-serif; }
-.picoviz-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.picoviz-canvas { display: block; width: 100%; height: 100%; cursor: grab;
+  /* Claim all touch gestures for the viewer so the browser doesn't scroll/zoom the page
+     (or the embedding host page) when the user drags or pinches on the canvas. Scoped to the
+     canvas only, so page scrolling outside the viewer still works when embedded. */
+  touch-action: none; -ms-touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .picoviz-canvas:active { cursor: grabbing; }
 .picoviz-labels { position: absolute; inset: 0; pointer-events: none; }
 .picoviz-label { position: absolute; transform: translate(-50%, -50%);

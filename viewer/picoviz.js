@@ -42,6 +42,13 @@
   function cross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
   function norm(a){var l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];}
 
+  /* ---------- pointer-gesture math (pure, unit-tested) ---------- */
+  function ptDist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+  function ptMid(a, b){ return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  // Factor to multiply the camera distance by for a pinch from prevDist to curDist. Fingers
+  // apart (curDist > prevDist) -> factor < 1 -> distance shrinks -> zoom in, matching wheel-up.
+  function pinchZoomFactor(prevDist, curDist){ return prevDist / Math.max(curDist, 1e-3); }
+
   /* ---------- color ---------- */
   var _cssCanvas;
   function cssToRGB(str) {
@@ -380,22 +387,70 @@
                  M.translate(-this.target[0],-this.target[1],-this.target[2]));
   };
 
+  // Unified Pointer Events handle mouse, touch, and pen from one code path (universally supported
+  // in any browser that runs this WebGL1 viewer, incl. iOS Safari 13+ and Android Chrome). The
+  // canvas sets `touch-action: none` (CSS) so the browser hands us raw touch gestures instead of
+  // scrolling/zooming the page — which is what let the payload load but not respond on phones.
+  // Gestures: one pointer drags to rotate (left mouse / single finger / pen); a right- or
+  // middle-mouse drag pans; two fingers pinch to zoom and drag together to pan. Explicit pointer
+  // capture keeps a mouse drag alive when the cursor leaves the canvas (touch is captured
+  // implicitly), replacing the old window-level mouseup/mousemove listeners.
   Viewer.prototype._bindControls = function () {
-    var self = this, cv = this.canvas, last = null, button = 0;
-    cv.addEventListener("mousedown", function (e){ last=[e.clientX,e.clientY]; button=e.button; e.preventDefault(); });
-    window.addEventListener("mouseup", function(){ last=null; });
-    window.addEventListener("mousemove", function (e){
-      if (!last) return;
-      var dx=e.clientX-last[0], dy=e.clientY-last[1]; last=[e.clientX,e.clientY];
-      if (button===0){
-        self.rot = M.mul(M.rotAxis([0,1,0], dx*0.01), self.rot);
-        self.rot = M.mul(M.rotAxis([1,0,0], dy*0.01), self.rot);
-      } else {
-        var s=self.distance*0.002;
-        self.target = add(self.target, [ -dx*s*self.rot[0]-dy*s*self.rot[1],
-          -dx*s*self.rot[4]-dy*s*self.rot[5], -dx*s*self.rot[8]-dy*s*self.rot[9] ]);
-      }
+    var self = this, cv = this.canvas;
+    var pointers = {};                        // active pointerId -> {x, y}
+    var button = 0;                           // mouse button for a single-pointer drag
+    var pinchDist = 0, pinchCenter = null;    // two-pointer gesture state (null when inactive)
+
+    function activePointers(){ var a = []; for (var k in pointers) a.push(pointers[k]); return a; }
+    function rotate(dx, dy){
+      self.rot = M.mul(M.rotAxis([0,1,0], dx*0.01), self.rot);
+      self.rot = M.mul(M.rotAxis([1,0,0], dy*0.01), self.rot);
+    }
+    function pan(dx, dy){
+      var s = self.distance*0.002;
+      self.target = add(self.target, [ -dx*s*self.rot[0]-dy*s*self.rot[1],
+        -dx*s*self.rot[4]-dy*s*self.rot[5], -dx*s*self.rot[8]-dy*s*self.rot[9] ]);
+    }
+
+    cv.addEventListener("pointerdown", function (e){
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      button = e.button;
+      if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch(_) {} }
+      var a = activePointers();
+      if (a.length === 2){ pinchDist = ptDist(a[0], a[1]); pinchCenter = ptMid(a[0], a[1]); }
+      e.preventDefault();
     });
+
+    cv.addEventListener("pointermove", function (e){
+      var prev = pointers[e.pointerId];
+      if (!prev) return;                       // not a pointer we're tracking (no active drag)
+      var cur = { x: e.clientX, y: e.clientY };
+      pointers[e.pointerId] = cur;
+      var a = activePointers();
+      if (a.length >= 2){
+        var d = ptDist(a[0], a[1]), c = ptMid(a[0], a[1]);
+        if (pinchCenter){
+          self.distance *= pinchZoomFactor(pinchDist, d);   // pinch to zoom
+          pan(c.x - pinchCenter.x, c.y - pinchCenter.y);    // two-finger drag to pan
+        }
+        pinchDist = d; pinchCenter = c;
+      } else {
+        var dx = cur.x - prev.x, dy = cur.y - prev.y;
+        // touch/pen and left-mouse rotate; right/middle-mouse pans (same as before on desktop).
+        if (e.pointerType === "mouse" && button !== 0) pan(dx, dy);
+        else rotate(dx, dy);
+      }
+      e.preventDefault();
+    });
+
+    function release(e){
+      if (cv.releasePointerCapture) { try { cv.releasePointerCapture(e.pointerId); } catch(_) {} }
+      delete pointers[e.pointerId];
+      if (activePointers().length < 2){ pinchDist = 0; pinchCenter = null; }
+    }
+    cv.addEventListener("pointerup", release);
+    cv.addEventListener("pointercancel", release);
+
     cv.addEventListener("contextmenu", function(e){ e.preventDefault(); });
     cv.addEventListener("wheel", function (e){
       self.distance *= Math.exp(e.deltaY*0.001); e.preventDefault();
@@ -976,7 +1031,8 @@
   var PicoViz = { create: create, Viewer: Viewer,
     _test: { marchingCubes: marchingCubes, ssDims: ssDims, rmfNormals: rmfNormals,
       hsvToRGB: hsvToRGB, spectrumColor: spectrumColor,
-      stickJointSpheres: stickJointSpheres, applyHydrogenScale: applyHydrogenScale } };
+      stickJointSpheres: stickJointSpheres, applyHydrogenScale: applyHydrogenScale,
+      ptDist: ptDist, ptMid: ptMid, pinchZoomFactor: pinchZoomFactor } };
   root.PicoViz = PicoViz;
   if (typeof module !== "undefined" && module.exports) module.exports = PicoViz;
 })(typeof globalThis !== "undefined" ? globalThis : this);
